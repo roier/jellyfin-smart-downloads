@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Smart Downloads</title>
+</head>
+<body>
+    <div id="SmartDownloadsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="SmartDownloadsConfigForm">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">Smart Downloads</h2>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableAutoInjection" type="checkbox" is="emby-checkbox" />
+                            <span>Automatically inject Smart Downloads into Jellyfin Web</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            Injects the client module into index.html at request time without modifying static web files.
+                        </div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="DefaultQuotaGb">Default local storage quota (GB)</label>
+                        <input id="DefaultQuotaGb" type="number" min="2" max="200" is="emby-input" />
+                        <div class="fieldDescription">Default per-browser OPFS/IndexedDB storage limit. Users can change this locally in the Downloads drawer.</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ChunkSizeMb">HTTP Range chunk size (MB)</label>
+                        <input id="ChunkSizeMb" type="number" min="2" max="32" is="emby-input" />
+                        <div class="fieldDescription">Smaller chunks improve pause/resume granularity on unstable connections; 6 MB is recommended.</div>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableCompatAudio" type="checkbox" is="emby-checkbox" />
+                            <span>Enable automatic browser-compatible Opus audio fallback</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            When downloading MKV/MP4 items with Dolby (EAC3/AC3) or DTS audio, fetches a compact stereo Opus audio track via Jellyfin so playback has full audio in Chrome and Edge.
+                        </div>
+                    </div>
+
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="DefaultLanguage">Interface language</label>
+                        <select id="DefaultLanguage" is="emby-select" class="emby-select-withcolor emby-select">
+                            <option value="auto">Auto (detect browser / Jellyfin language)</option>
+                            <option value="en">English</option>
+                            <option value="es">Español</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '7a3c9e12-4b8d-4f6a-9c2e-8f1d5a7b3e90';
+
+                document.querySelector('#SmartDownloadsConfigPage').addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        document.querySelector('#EnableAutoInjection').checked = config.EnableAutoInjection !== false;
+                        document.querySelector('#DefaultQuotaGb').value = config.DefaultQuotaGb || 20;
+                        document.querySelector('#ChunkSizeMb').value = config.ChunkSizeMb || 6;
+                        document.querySelector('#EnableCompatAudio').checked = config.EnableCompatAudio !== false;
+                        document.querySelector('#DefaultLanguage').value = config.DefaultLanguage || 'auto';
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                document.querySelector('#SmartDownloadsConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.EnableAutoInjection = document.querySelector('#EnableAutoInjection').checked;
+                        config.DefaultQuotaGb = Math.max(2, Math.min(200, parseInt(document.querySelector('#DefaultQuotaGb').value, 10) || 20));
+                        config.ChunkSizeMb = Math.max(2, Math.min(32, parseInt(document.querySelector('#ChunkSizeMb').value, 10) || 6));
+                        config.EnableCompatAudio = document.querySelector('#EnableCompatAudio').checked;
+                        config.DefaultLanguage = document.querySelector('#DefaultLanguage').value || 'auto';
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

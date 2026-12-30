@@ -1,0 +1,96 @@
+name: Release Jellyfin Plugin
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build plugin DLL
+        run: |
+          dotnet publish Jellyfin.Plugin.SmartDownloads/Jellyfin.Plugin.SmartDownloads.csproj \
+            -c Release \
+            -p:Version=${{ steps.ver.outputs.version }}.0 \
+            -o dist/publish
+
+      - name: Package ZIP & compute MD5
+        id: pkg
+        run: |
+          mkdir -p dist/zip
+          cp dist/publish/Jellyfin.Plugin.SmartDownloads.dll dist/zip/
+          ZIP_NAME="Jellyfin.Plugin.SmartDownloads_${{ steps.ver.outputs.version }}.zip"
+          (cd dist/zip && zip -r "../$ZIP_NAME" .)
+          CHECKSUM=$(md5sum "dist/$ZIP_NAME" | awk '{print $1}')
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Smart Downloads ${{ steps.ver.outputs.tag }}
+          files: dist/${{ steps.pkg.outputs.zip_name }}
+          generate_release_notes: true
+
+      - name: Update manifest.json
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os
+          ver = "${{ steps.ver.outputs.version }}.0"
+          tag = "${{ steps.ver.outputs.tag }}"
+          zip_name = "${{ steps.pkg.outputs.zip_name }}"
+          checksum = "${{ steps.pkg.outputs.checksum }}"
+          repo = "${{ github.repository }}"
+          owner = repo.split("/")[0]
+          entry = {
+              "version": ver,
+              "changelog": f"Release {tag}",
+              "targetAbi": "10.11.0.0",
+              "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
+              "checksum": checksum,
+              "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          }
+          with open("manifest.json", "r", encoding="utf-8") as f:
+              manifest = json.load(f)
+          manifest[0]["owner"] = owner
+          manifest[0]["versions"] = [v for v in manifest[0].get("versions", []) if v.get("version") != ver]
+          manifest[0]["versions"].insert(0, entry)
+          with open("manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git diff --cached --quiet || (git commit -m "chore: update manifest.json for ${{ steps.ver.outputs.tag }}" && git push origin HEAD:main)
