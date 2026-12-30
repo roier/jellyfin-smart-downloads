@@ -83,7 +83,10 @@ jobs:
           }
           with open("manifest.json", "r", encoding="utf-8") as f:
               manifest = json.load(f)
-          manifest[0]["owner"] = owner
+          if not manifest[0].get("owner"):
+              manifest[0]["owner"] = owner
+          if not manifest[0].get("imageUrl"):
+              manifest[0]["imageUrl"] = f"https://raw.githubusercontent.com/{repo}/main/docs/media/plugin-banner.png"
           manifest[0]["versions"] = [v for v in manifest[0].get("versions", []) if v.get("version") != ver]
           manifest[0]["versions"].insert(0, entry)
           with open("manifest.json", "w", encoding="utf-8") as f:

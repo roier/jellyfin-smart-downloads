@@ -4,8 +4,9 @@
     "name": "Smart Downloads",
     "description": "Offline resumable downloads, Netflix-style rolling Smart Downloads for TV series, and an integrated offline HTML5 player inside Jellyfin Web.",
     "overview": "Resumable OPFS/IndexedDB offline downloads and Smart Downloads rules natively inside Jellyfin Web.",
-    "owner": "roier",
+    "owner": "https://roier.systems",
     "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/roier/jellyfin-smart-downloads/main/docs/media/plugin-banner.png",
     "versions": [
       {
         "version": "1.0.0.0",
